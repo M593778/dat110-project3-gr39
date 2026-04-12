@@ -1,6 +1,3 @@
-/**
- * 
- */
 package no.hvl.dat110.chordoperations;
 
 import java.math.BigInteger;
@@ -15,13 +12,8 @@ import org.apache.logging.log4j.Logger;
 import no.hvl.dat110.middleware.Message;
 import no.hvl.dat110.middleware.Node;
 import no.hvl.dat110.rpc.interfaces.NodeInterface;
-import no.hvl.dat110.util.Hash;
 import no.hvl.dat110.util.Util;
 
-/**
- * @author tdoy
- *
- */
 public class ChordLookup {
 
 	private static final Logger logger = LogManager.getLogger(ChordLookup.class);
@@ -32,47 +24,69 @@ public class ChordLookup {
 	}
 	
 	public NodeInterface findSuccessor(BigInteger key) throws RemoteException {
-		// ask this node to find the successor of key
 		
-		// get the successor of the node
+		NodeInterface succ = node.getSuccessor();
 		
-		// check that key is a member of the set {nodeid+1,...,succID} i.e. (nodeid+1 <= key <= succID) using the checkInterval
+		if (succ == null) {
+			return node;
+		}
 		
-		// if logic returns true, then return the successor
+		BigInteger nodeID = node.getNodeID();
+		BigInteger succID = succ.getNodeID();
 		
-		// if logic returns false; call findHighestPredecessor(key)
+		boolean cond = Util.checkInterval(key, nodeID.add(BigInteger.ONE), succID);
 		
-		// do highest_pred.findSuccessor(key) - This is a recursive call until logic returns true
-				
-		return null;					
+		if (cond) {
+			return succ;
+		}
+		
+		NodeInterface highest_pred = findHighestPredecessor(key);
+		
+		if (highest_pred == null || highest_pred.getNodeName().equals(node.getNodeName())) {
+			return succ;
+		}
+		
+		return highest_pred.findSuccessor(key);
 	}
 	
-	/**
-	 * This method makes a remote call. Invoked from a local client
-	 * @param ID BigInteger
-	 * @return
-	 * @throws RemoteException
-	 */
 	private NodeInterface findHighestPredecessor(BigInteger ID) throws RemoteException {
 		
-		// collect the entries in the finger table for this node
+		List<NodeInterface> fingers = node.getFingerTable();
+		BigInteger nodeID = node.getNodeID();
 		
-		// starting from the last entry, iterate over the finger table
+		for (int i = fingers.size() - 1; i >= 0; i--) {
+			
+			NodeInterface finger = fingers.get(i);
+			
+			if (finger == null) {
+				continue;
+			}
+			
+			NodeInterface fstub = Util.getProcessStub(finger.getNodeName(), finger.getPort());
+			
+			if (fstub == null) {
+				continue;
+			}
+			
+			BigInteger fid = fstub.getNodeID();
+			
+			boolean cond = Util.checkInterval(
+					fid,
+					nodeID.add(BigInteger.ONE),
+					ID.subtract(BigInteger.ONE)
+			);
+			
+			if (cond) {
+				return fstub;
+			}
+		}
 		
-		// for each finger, obtain a stub from the registry
-		
-		// check that finger is a member of the set {nodeID+1,...,ID-1} i.e. (nodeID+1 <= finger <= key-1) using the ComputeLogic
-		
-		// if logic returns true, then return the finger (means finger is the closest to key)
-		
-		return (NodeInterface) node;			
+		return node;
 	}
-	
 	public void copyKeysFromSuccessor(NodeInterface succ) {
 		
 		Set<BigInteger> filekeys;
 		try {
-			// if this node and succ are the same, don't do anything
 			if(succ.getNodeName().equals(node.getNodeName()))
 				return;
 			
@@ -85,11 +99,11 @@ public class ChordLookup {
 
 				if(fileID.compareTo(nodeID) <= 0) {
 					logger.info("fileID="+fileID+" | nodeID= "+nodeID);
-					node.addKey(fileID); 															// re-assign file to this successor node
-					Message msg = succ.getFilesMetadata().get(fileID);				
-					node.saveFileContent(msg.getNameOfFile(), fileID, msg.getBytesOfFile(), msg.isPrimaryServer()); 			// save the file in memory of the newly joined node
-					succ.removeKey(fileID); 	 																				// remove the file key from the successor
-					succ.getFilesMetadata().remove(fileID); 																	// also remove the saved file from memory
+					node.addKey(fileID);
+					Message msg = succ.getFilesMetadata().get(fileID);
+					node.saveFileContent(msg.getNameOfFile(), fileID, msg.getBytesOfFile(), msg.isPrimaryServer());
+					succ.removeKey(fileID);
+					succ.getFilesMetadata().remove(fileID);
 				}
 			}
 			
@@ -103,9 +117,8 @@ public class ChordLookup {
 		
 		NodeInterface pred_old = node.getPredecessor();
 		
-		// if the predecessor is null accept the new predecessor
 		if(pred_old == null) {
-			node.setPredecessor(pred_new);		// accept the new predecessor
+			node.setPredecessor(pred_new);
 			return;
 		}
 		
@@ -115,16 +128,12 @@ public class ChordLookup {
 		} else {
 			BigInteger nodeID = node.getNodeID();
 			BigInteger pred_oldID = pred_old.getNodeID();
-			
 			BigInteger pred_newID = pred_new.getNodeID();
 			
-			// check that pred_new is between pred_old and this node, accept pred_new as the new predecessor
-			// check that ftsuccID is a member of the set {nodeID+1,...,ID-1}
-			boolean cond = Util.checkInterval(pred_newID, pred_oldID.add(BigInteger.ONE), nodeID.add(BigInteger.ONE));
+			boolean cond = Util.checkInterval(pred_newID, pred_oldID.add(BigInteger.ONE), nodeID);
 			if(cond) {		
-				node.setPredecessor(pred_new);		// accept the new predecessor
+				node.setPredecessor(pred_new);
 			}	
 		}		
 	}
-
 }
